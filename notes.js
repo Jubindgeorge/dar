@@ -19,7 +19,39 @@
   const todoRoot=$('notes-todo-rows');if(todoRoot)todoRoot.innerHTML=todos.length?todos.map(t=>'<div class="notes-todo-row '+(t.done?'is-done':'')+'"><label><input type="checkbox" '+(t.done?'checked':'')+' onchange="darToggleTodo(\''+esc(t.id)+'\',this.checked)"> <span>'+esc(t.text)+'</span></label><small>'+(t.dueDate?'Due '+esc(t.dueDate):'No due date')+' · Shared team task</small><button type="button" class="btn btn-secondary btn-sm" onclick="darDeleteTodo(\''+esc(t.id)+'\')">Delete</button></div>').join(''):'<p>No shared tasks yet.</p>';
   const service=$('notes-service');if(service&&state?.services){const current=service.value;const catalog=arr(state.services).filter(s=>s&&s.id&&String(s.title||'').trim()).slice().sort((a,b)=>String(a.title).localeCompare(String(b.title)));service.innerHTML='<option value="">Select service</option>'+catalog.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.title)+'</option>').join('');if(current&&catalog.some(s=>s.id===current))service.value=current;}
  };
- window.darSaveEnquiry=function(){const name=$('notes-enquirer').value.trim(),serviceId=$('notes-service').value,serviceRecord=arr(state.services).find(s=>s.id===serviceId),service=String(serviceRecord?.title||'').trim(),contact=$('notes-contact').value.trim(),remarks=$('notes-remarks').value.trim();if(!name||!serviceId||!serviceRecord){showCustomModal('Required details','Enter the enquirer name and select a valid service from the service catalogue.');return;}if(!db){showCustomModal('Connection unavailable','Firebase is not connected. Enquiry was not saved.');return;}const ref=db.ref('serviceEnquiries').push();const record={name,contact,service,serviceId,remarks,followUpDate:$('notes-followup').value||'',status:'New',enquiryDate:new Date().toISOString().slice(0,10),createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};ref.set(record,e=>{if(e){showCustomModal('Save failed','Enquiry could not be saved. Check Firebase permissions.');return;}$('notes-enquirer').value='';$('notes-contact').value='';$('notes-service').value='';$('notes-remarks').value='';$('notes-followup').value='';});};
+ window.darSaveEnquiry=async function(){
+  const name=$('notes-enquirer')?.value.trim()||'';
+  const serviceId=$('notes-service')?.value||'';
+  const serviceRecord=arr(state.services).find(s=>s.id===serviceId);
+  const service=String(serviceRecord?.title||'').trim();
+  const contact=$('notes-contact')?.value.trim()||'';
+  const remarks=$('notes-remarks')?.value.trim()||'';
+  if(!name||!serviceId||!serviceRecord){showCustomModal('Required details','Enter the enquirer name and select a valid service from the service catalogue.');return;}
+  if(!db||!window.firebase?.apps?.length){showCustomModal('Connection unavailable','Firebase is not initialized. Enquiry was not saved.');return;}
+  const user=firebase.auth().currentUser;
+  if(!user){showCustomModal('Sign-in required','Your session is not signed in. Sign in again before saving this enquiry.');return;}
+  if(!user.emailVerified){showCustomModal('Email verification required','Verify your email address and sign in again before saving.');return;}
+  const adminUids=new Set(['DOoTyjTlQQWpW5Q4p6bZfgcyDYr2','6J0fXWZkvpgIfw9lj4KH1D5Bh4u2']);
+  try{
+   if(!adminUids.has(user.uid)){
+    const approval=await db.ref('approvals/'+user.uid).once('value');
+    if(approval.val()!==true){showCustomModal('Administrator approval required','This account is verified but has not been approved for DAR ERP data access. Ask an administrator to approve it.');return;}
+   }
+   const ref=db.ref('serviceEnquiries').push();
+   const now=new Date().toISOString();
+   const record={name,contact,service,serviceId,remarks,followUpDate:$('notes-followup')?.value||'',status:'New',enquiryDate:now.slice(0,10),createdAt:now,updatedAt:now,createdBy:user.uid};
+   await ref.set(record);
+   $('notes-enquirer').value='';$('notes-contact').value='';$('notes-service').value='';$('notes-remarks').value='';$('notes-followup').value='';
+   showCustomModal('Enquiry saved','The enquiry was saved successfully.');
+  }catch(error){
+   console.error('DAR enquiry save failed:',{code:error?.code,message:error?.message,uid:user.uid});
+   const code=String(error?.code||'unknown');
+   const detail=code==='PERMISSION_DENIED'||code==='database/permission-denied'
+    ?'Firebase denied this write. Confirm the latest database rules are deployed to project dar-al-shams and that this account is an administrator or has approvals/'+user.uid+' = true.'
+    :'Firebase could not save the enquiry: '+(error?.message||code);
+   showCustomModal('Save failed',detail+' [ '+code+' ]');
+  }
+ };
  window.darSaveTodo=function(){const text=$('notes-todo-text').value.trim();if(!text){showCustomModal('Task required','Write a task or reminder first.');return;}if(!db){showCustomModal('Connection unavailable','Firebase is not connected. Task was not saved.');return;}const user=window.firebase?.auth?.().currentUser;db.ref('sharedTodos').push().set({text,dueDate:$('notes-todo-due').value||'',done:false,createdAt:new Date().toISOString(),createdBy:user?.uid||'unknown',createdByName:user?.displayName||user?.email||'ERP user'},e=>{if(e)showCustomModal('Save failed','Task could not be saved. Check Firebase permissions.');else{$('notes-todo-text').value='';$('notes-todo-due').value='';}});};
  window.darToggleTodo=function(id,done){db.ref('sharedTodos/'+id).update({done:!!done,updatedAt:new Date().toISOString()});};
  window.darDeleteTodo=function(id){if(confirm('Delete this shared task?'))db.ref('sharedTodos/'+id).remove();};
