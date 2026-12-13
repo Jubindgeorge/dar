@@ -5,10 +5,32 @@
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const arr=v=>Array.isArray(v)?v:[];
  let enquiries=[],todos=[];
+ let notesAuthUnsubscribe=null, notesEnquiryRef=null, notesTodoRef=null, notesStarted=false;
+ function stopNotesListeners(){
+  if(notesEnquiryRef){notesEnquiryRef.off();notesEnquiryRef=null;}
+  if(notesTodoRef){notesTodoRef.off();notesTodoRef=null;}
+  notesStarted=false;
+ }
  function load(){
-  if(!db)return;
-  db.ref('serviceEnquiries').on('value',s=>{const v=s.val()||{};enquiries=Object.keys(v).map(id=>({id,...v[id]})).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));darRenderNotes();},e=>console.error('Service enquiries read failed',e));
-  db.ref('sharedTodos').on('value',s=>{const v=s.val()||{};todos=Object.keys(v).map(id=>({id,...v[id]})).sort((a,b)=>String(a.dueDate||'9999').localeCompare(String(b.dueDate||'9999')));darRenderNotes();},e=>console.error('Shared To Do read failed',e));
+  if(!db||!window.firebase?.auth)return;
+  if(notesAuthUnsubscribe)notesAuthUnsubscribe();
+  notesAuthUnsubscribe=firebase.auth().onAuthStateChanged(async user=>{
+   stopNotesListeners();
+   if(!user||!user.emailVerified)return;
+   const adminUids=new Set(['DOoTyjTlQQWpW5Q4p6bZfgcyDYr2','6J0fXWZkvpgIfw9lj4KH1D5Bh4u2']);
+   try{
+    if(!adminUids.has(user.uid)){
+     const approval=await db.ref('approvals/'+user.uid).once('value');
+     if(approval.val()!==true)return;
+    }
+    if(firebase.auth().currentUser?.uid!==user.uid)return;
+    notesEnquiryRef=db.ref('serviceEnquiries');
+    notesTodoRef=db.ref('sharedTodos');
+    notesStarted=true;
+    notesEnquiryRef.on('value',s=>{const v=s.val()||{};enquiries=Object.keys(v).map(id=>({id,...v[id]})).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));darRenderNotes();},e=>{console.error('Service enquiries read failed',{code:e?.code,message:e?.message,uid:user.uid});const rows=$('notes-enquiry-rows');if(rows)rows.innerHTML='<tr><td colspan="5">Unable to load enquiries ('+esc(e?.code||'database error')+'). Check your account approval and Firebase rules deployment.</td></tr>';});
+    notesTodoRef.on('value',s=>{const v=s.val()||{};todos=Object.keys(v).map(id=>({id,...v[id]})).sort((a,b)=>String(a.dueDate||'9999').localeCompare(String(b.dueDate||'9999')));darRenderNotes();},e=>console.error('Shared To Do read failed',{code:e?.code,message:e?.message,uid:user.uid}));
+   }catch(error){console.error('DAR Notes access check failed',{code:error?.code,message:error?.message,uid:user.uid});}
+  });
  }
  window.darNotesTab=function(tab){document.querySelectorAll('[data-notes-tab]').forEach(b=>b.classList.toggle('active',b.dataset.notesTab===tab));$('notes-enquiries-panel').hidden=tab!=='enquiries';$('notes-todo-panel').hidden=tab!=='todo';};
  window.darRenderNotes=function(){
