@@ -53,6 +53,18 @@ test('new staff, company-client and purchase collections retain the existing acc
   }
 });
 
+test('Notes service enquiries and shared tasks enforce the verified approval gate', async () => {
+  for (const collection of ['serviceEnquiries', 'sharedTodos']) {
+    await assertSucceeds(auth(adminUid).ref(collection + '/admin-record').set({sample:true}));
+    await assertSucceeds(auth(secondAdminUid).ref(collection + '/second-admin-record').once('value'));
+    await assertSucceeds(auth(userUid).ref(collection + '/approved-record').set({sample:true}));
+    await assertFails(auth(pendingUid).ref(collection).once('value'));
+    await assertFails(auth(pendingUid).ref(collection + '/blocked-record').set({sample:true}));
+    await assertFails(auth(userUid, false).ref(collection).once('value'));
+    await assertFails(env.unauthenticatedContext().database().ref(collection).once('value'));
+  }
+});
+
 test('users cannot approve themselves', async () => {
   await assertFails(auth(pendingUid).ref('approvals/' + pendingUid).set(true));
   await assertSucceeds(auth(adminUid).ref('approvals/' + pendingUid).set(true));
