@@ -788,3 +788,71 @@ body.dar-arabic-ui .staff-toolbar { direction: rtl; }
 .dar-invoice-no-results,.dar-invoice-empty{padding:12px;color:var(--text-muted);font-size:.78rem}
 .dar-invoice-source{display:none!important}
 @media(max-width:700px){.dar-invoice-picker{flex-basis:100%;max-width:none}.dar-invoice-selected{align-items:flex-start}.dar-invoice-selected-figures{width:100%;justify-content:space-between}.dar-invoice-results{top:120px;max-height:280px}}
+
+/* Universal phone portrait table layout: preserve horizontal words and scroll wide tables. */
+@media screen and (max-width: 767px) {
+  #app-container .table-responsive {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
+  }
+
+  #app-container .table-responsive > table,
+  #app-container table.data-table {
+    width: max-content;
+    min-width: 100%;
+    max-width: none;
+    table-layout: auto;
+    writing-mode: horizontal-tb;
+  }
+
+  #app-container .table-responsive > table th,
+  #app-container .data-table th {
+    min-width: 105px;
+    max-width: 240px;
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
+    writing-mode: horizontal-tb;
+    vertical-align: middle;
+  }
+
+  #app-container .table-responsive > table td,
+  #app-container .data-table td {
+    min-width: 105px;
+    max-width: 280px;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: break-word;
+    writing-mode: horizontal-tb;
+    vertical-align: top;
+  }
+
+  #app-container .table-responsive > table th:last-child,
+  #app-container .table-responsive > table td:last-child,
+  #app-container .data-table th:last-child,
+  #app-container .data-table td:last-child {
+    min-width: 132px;
+  }
+
+  #app-container .table-responsive table button,
+  #app-container .table-responsive table .btn,
+  #app-container .table-responsive table select {
+    min-width: 40px;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  #app-container .staff-table {
+    width: max-content;
+    min-width: 980px;
+    table-layout: auto;
+  }
+}
+
