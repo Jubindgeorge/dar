@@ -70,6 +70,22 @@ window.renderAccountsLedgerMaster = function() {
         : (docs[0] ? docs[0].refCode : '');
     select.value = selectedRef;
 
+    // Keep the Record Payment modal invoice selector in sync with the same invoice source.
+    const paymentSelect = document.getElementById('pay-input-invoice');
+    if (paymentSelect) {
+        const previousPaymentRef = paymentSelect.value;
+        paymentSelect.innerHTML = '<option value="">-- Select an invoice --</option>' + docs.map(doc => {
+            const total = Math.max(0, Number(window.getDarDocumentAmount ? window.getDarDocumentAmount(doc) : (doc.totalAmount ?? doc.totalAmt ?? doc.total ?? doc.amount)) || 0);
+            const paid = Math.max(0, Number(window.getDarDocumentPaidAmount ? window.getDarDocumentPaidAmount(doc) : (doc.advanceAmount ?? doc.advanceAmt ?? doc.advance)) || 0);
+            const balance = Math.max(0, total - paid);
+            const customer = doc.clientName || doc.companyName || 'Customer not specified';
+            return '<option value="' + escapeHtml(doc.refCode) + '">' + escapeHtml(doc.refCode + ' — ' + customer + ' — Outstanding AED ' + balance.toFixed(2)) + '</option>';
+        }).join('');
+        paymentSelect.value = docs.some(doc => doc.refCode === previousPaymentRef)
+            ? previousPaymentRef
+            : selectedRef;
+    }
+
     const picker = document.getElementById('dar-invoice-picker');
     const search = document.getElementById('acc-invoice-search');
     const results = document.getElementById('acc-invoice-results');
@@ -379,11 +395,13 @@ window.printPaymentStatusStatement = function() {
 };
 
 window.openAddPaymentModal = function() {
-    const select = document.getElementById('acc-invoice-select');
-    if (!select || !select.value) {
-        alert("Please select an invoice reference first.");
+    const invoiceSelect = document.getElementById('pay-input-invoice');
+    const ledgerSelect = document.getElementById('acc-invoice-select');
+    if (!invoiceSelect || !invoiceSelect.options.length) {
+        alert('No invoices are available to receive a payment.');
         return;
     }
+    invoiceSelect.value = ledgerSelect?.value || '';
     document.getElementById('pay-input-date').value = new Date().toISOString().substring(0, 10);
     document.getElementById('pay-input-amount').value = '';
     document.getElementById('pay-input-note').value = '';
@@ -405,10 +423,16 @@ function transactDarDocument(refCode, update) {
 }
 
 window.savePaymentLogData = async function() {
+    const paymentSelect = document.getElementById('pay-input-invoice');
     const select = document.getElementById('acc-invoice-select');
-    if (!select || !select.value) return;
-    const doc = (state.documents || []).find(d => d.refCode === select.value);
-    if (!doc) return;
+    const selectedRef = paymentSelect?.value || '';
+    if (!selectedRef) { alert('Please select the invoice for this payment.'); return; }
+    const doc = (state.documents || []).find(d => d.refCode === selectedRef);
+    if (!doc) { alert('The selected invoice could not be found. Please refresh and try again.'); return; }
+    if (select && select.value !== selectedRef) {
+        select.value = selectedRef;
+        if (typeof window.renderAccountsLedgerDetail === 'function') window.renderAccountsLedgerDetail(selectedRef);
+    }
     const date = document.getElementById('pay-input-date').value;
     const amount = Number(document.getElementById('pay-input-amount').value);
     const note = document.getElementById('pay-input-note').value;
